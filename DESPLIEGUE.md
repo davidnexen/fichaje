@@ -45,8 +45,43 @@ nada permanente. Es normal.
    (o «All repositories», da igual).
 4. Selecciona **`davidnexen/fichaje`** en la lista.
 
-Railway creará un servicio y empezará a construirlo. **Fallará**, y es lo
-esperado: todavía no hay base de datos ni variables. Ignóralo y sigue.
+### Paso 2b. Si Railway crea DOS servicios, quédate con uno
+
+Esto pasa casi siempre, así que no te asustes. Railway inspecciona el
+repositorio, ve que tiene dos partes (`server` y `web`) y propone **un servicio
+para cada una**, con nombres como `@fichaje/server` y `@fichaje/web`.
+
+**No es lo que queremos.** Este proyecto es **un solo servicio**: el mismo
+programa sirve la API y la aplicación. Con dos servicios, ninguno funcionaría.
+
+Antes de desplegar nada:
+
+1. **Elimina `@fichaje/web`.** Pulsa sobre su tarjeta, entra en **Settings**,
+   baja del todo y usa **Remove** / **Delete Service**. Todavía no se ha
+   desplegado nada, así que no se pierde nada.
+2. **Arregla `@fichaje/server`.** Pulsa sobre su tarjeta, entra en **Settings** y
+   cambia:
+   - **Root Directory** (a veces bajo *Source*): pondrá `server` o `/server`.
+     **Déjalo vacío, o ponlo a `/`.**
+   - **Service Name**: ponle `fichaje`, para que se entienda de un vistazo.
+   - Si hay un **Build Command** o un **Start Command** ya rellenos, **bórralos**.
+
+Ese cambio de *Root Directory* es lo importante: el fichero que le dice a Railway
+cómo construir y arrancar el proyecto (`railway.json`) está en la raíz del
+repositorio, y Railway solo lo encuentra si el servicio apunta ahí. Una vez
+apuntando a la raíz, los comandos se configuran solos:
+
+| | |
+|---|---|
+| Build | `npm run build` |
+| Start | `npm run start:production` |
+
+> Si prefieres empezar de cero: borra los dos servicios y vuelve a añadir el
+> repositorio con **+ Add → GitHub Repo**; cuando te ofrezca elegir entre las
+> partes del proyecto, busca la opción de usar **el repositorio completo**.
+
+Mientras tanto, el servicio **fallará** al construirse. Es lo esperado: todavía
+no hay base de datos ni variables. Ignóralo y sigue.
 
 ### Paso 3. Añadir la base de datos
 
@@ -215,6 +250,13 @@ registro. Los errores más habituales:
 | `DATABASE_URL es obligatoria` | Falta esa variable, o el nombre del recuadro de Postgres no es `Postgres` |
 | `JWT_SECRET sigue siendo el valor de ejemplo` | Copiaste el texto de ejemplo en lugar de generar una clave |
 | `Can't reach database server` | La base de datos aún se estaba creando. Vuelve a desplegar (**Redeploy**) |
+| `Missing script: "start:production"` | El servicio apunta a `server/` en lugar de a la raíz. Revisa el **Root Directory** (paso 2b) |
+| `Cannot find module` o falla al construir la aplicación | Lo mismo: **Root Directory** mal puesto |
+
+**Tengo dos servicios y no sé cuál es cuál.**
+Debe haber exactamente dos recuadros: la aplicación (`fichaje`) y la base de
+datos (`Postgres`). Si hay un tercero llamado `@fichaje/web` o `@fichaje/server`,
+sobra: vuelve al paso 2b.
 
 **La página carga pero no puedo entrar.**
 Comprueba en el registro del despliegue que aparece la línea
