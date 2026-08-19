@@ -13,7 +13,7 @@ varias empresas.
 | 3 | Panel de manager y vista de escritorio | ✅ completada |
 | 4 | Panel de empresa y administración | ✅ completada |
 | 5 | Alertas automáticas y horas extra | ⏳ pendiente |
-| 6 | Despliegue en Railway | ⏳ pendiente |
+| 6 | Despliegue en Railway | ✅ completada |
 
 ## Los cuatro principios que sostienen el sistema
 
@@ -56,6 +56,23 @@ fichaje/
 ├── scripts/verificar.mjs   verificación de extremo a extremo de la API
 └── .env.example            variables de entorno a configurar
 ```
+
+## Despliegue
+
+La guía paso a paso para ponerlo en marcha está en **[DESPLIEGUE.md](DESPLIEGUE.md)**.
+Se hace entera desde el navegador, sin instalar nada.
+
+Resumen de cómo funciona en Railway:
+
+- **Un solo servicio** sirve la API y la PWA compilada, más un PostgreSQL al lado.
+- `npm run build` compila la PWA; `npm run start:production` aplica las
+  migraciones pendientes, crea el primer administrador si hace falta y arranca el
+  servidor. Si la migración falla, el despliegue falla en vez de servir con un
+  esquema desactualizado.
+- El primer administrador se crea solo, a partir de las variables `BOOTSTRAP_*`,
+  para no tener que abrir ninguna terminal. El paso es idempotente: en los
+  despliegues siguientes no hace nada.
+- Railway comprueba `/api/health` antes de dar por bueno un despliegue.
 
 ## Puesta en marcha en local
 

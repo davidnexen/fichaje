@@ -21,6 +21,8 @@
     "db:studio": "npm run db:studio --workspace server",
     "test": "npm run test --workspace server",
     "verify": "node scripts/verificar.mjs",
-    "dev:web": "npm run dev --workspace web"
+    "dev:web": "npm run dev --workspace web",
+    "start:production": "npm run db:deploy --workspace server && npm run db:bootstrap:auto --workspace server && npm run start --workspace server",
+    "db:bootstrap": "npm run db:bootstrap --workspace server"
   }
 }
