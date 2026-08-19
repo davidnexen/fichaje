@@ -1,0 +1,64 @@
+/**
+ * Estructura común de las pantallas con sesión iniciada: cabecera arriba y
+ * navegación abajo, al alcance del pulgar.
+ */
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext.jsx';
+import { IconoReloj, IconoHistorial, IconoIncidencia, IconoPerfil } from './Iconos.jsx';
+
+const SECCIONES = [
+  { ruta: '/', etiqueta: 'Fichar', Icono: IconoReloj, exacta: true },
+  { ruta: '/historial', etiqueta: 'Historial', Icono: IconoHistorial },
+  { ruta: '/incidencias', etiqueta: 'Incidencias', Icono: IconoIncidencia },
+  { ruta: '/perfil', etiqueta: 'Perfil', Icono: IconoPerfil },
+];
+
+const TITULOS = {
+  '/': 'Fichar',
+  '/historial': 'Mi historial',
+  '/incidencias': 'Incidencias',
+  '/perfil': 'Mi perfil',
+};
+
+export const Layout = ({ incidenciasPendientes = 0 }) => {
+  const { usuario, empresa } = useAuth();
+  const { pathname } = useLocation();
+
+  return (
+    <div className="app">
+      <header className="cabecera">
+        <div className="cabecera__titulo">
+          <h1>{TITULOS[pathname] ?? 'Fichaje'}</h1>
+          <div className="cabecera__subtitulo">
+            {usuario.fullName}
+            {usuario.team ? ` · ${usuario.team.name}` : ''}
+            {empresa ? ` · ${empresa.name}` : ''}
+          </div>
+        </div>
+      </header>
+
+      <main className="contenido">
+        <Outlet />
+      </main>
+
+      <nav className="nav" aria-label="Secciones">
+        {SECCIONES.map(({ ruta, etiqueta, Icono, exacta }) => (
+          <NavLink
+            key={ruta}
+            to={ruta}
+            end={exacta}
+            className={({ isActive }) => `nav__item ${isActive ? 'activo' : ''}`}
+          >
+            <span style={{ position: 'relative', display: 'grid', placeItems: 'center' }}>
+              <Icono />
+              {ruta === '/incidencias' && incidenciasPendientes > 0 ? (
+                <span className="nav__punto">{incidenciasPendientes}</span>
+              ) : null}
+            </span>
+            {etiqueta}
+          </NavLink>
+        ))}
+      </nav>
+    </div>
+  );
+};

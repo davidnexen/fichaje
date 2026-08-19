@@ -9,7 +9,7 @@ varias empresas.
 | Fase | Contenido | Estado |
 |------|-----------|--------|
 | 1 | Backend, autenticación, modelo de datos, fichajes, incidencias y auditoría | ✅ completada |
-| 2 | PWA: login, fichaje del empleado e historial | ⏳ pendiente |
+| 2 | PWA: login, fichaje del empleado e historial | ✅ completada |
 | 3 | Panel de manager | ⏳ pendiente |
 | 4 | Panel de empresa / administración | ⏳ pendiente |
 | 5 | Alertas automáticas y horas extra | ⏳ pendiente |
@@ -45,7 +45,14 @@ fichaje/
 │   │   ├── routes/         endpoints HTTP
 │   │   └── services/       lógica de negocio
 │   └── test/               pruebas del motor de cálculo de horas
-├── web/                    PWA (fase 2)
+├── web/                    PWA (React + Vite)
+│   ├── public/             iconos de la aplicación
+│   └── src/
+│       ├── api/            cliente HTTP
+│       ├── components/     piezas de interfaz reutilizables
+│       ├── context/        sesión del usuario
+│       ├── lib/            formateo de fechas, horas y duraciones
+│       └── pages/          pantallas
 ├── scripts/verificar.mjs   verificación de extremo a extremo de la API
 └── .env.example            variables de entorno a configurar
 ```
@@ -59,7 +66,16 @@ npm install
 cp .env.example .env          # y ajusta DATABASE_URL y JWT_SECRET
 npm run db:migrate            # crea las tablas
 npm run db:seed               # datos de prueba
-npm run dev                   # servidor en http://localhost:3000
+npm run build                 # compila la PWA
+npm run dev                   # todo en http://localhost:3000
+```
+
+Durante el desarrollo del frontend conviene arrancar los dos por separado, para
+que los cambios se recarguen solos:
+
+```bash
+npm run dev                   # terminal 1: API en el puerto 3000
+npm run dev:web               # terminal 2: PWA en el puerto 5173
 ```
 
 En otra terminal:
@@ -82,6 +98,39 @@ se crean con `db:bootstrap` y desde el panel de administración.
 | `marta.lopez` | `EmpleadoPrueba2026` | Empleado (jornada de 30 h) |
 | `carlos.ruiz` | `EmpleadoPrueba2026` | Empleado (con incidencia pendiente) |
 | `sara.diaz` | `EmpleadoPrueba2026` | Empleado |
+
+## La aplicación
+
+Cuatro pantallas, pensadas para usarse con una mano en el móvil:
+
+| Pantalla | Contenido |
+|----------|-----------|
+| **Fichar** | Estado actual, cronómetro en vivo y un botón grande con la acción que toca. Resumen del día y de la semana. |
+| **Historial** | Horas por día, semana o mes, con el desglose de fichajes de cada día y el balance frente a la jornada teórica. |
+| **Incidencias** | Solicitudes de corrección propias y su estado. |
+| **Perfil** | Datos personales, cambio de contraseña y cierre de sesión. |
+
+Detalles de comportamiento que merece la pena conocer:
+
+- **La pantalla no decide nada.** El servidor indica en `allowedActions` qué se
+  puede fichar en cada momento y la interfaz solo dibuja esas opciones. Las
+  reglas de negocio viven en un único sitio.
+- **"Recordar mi usuario"** guarda solo el nombre de usuario en el navegador.
+  La contraseña no se guarda nunca, y la sesión vive en una cookie que el
+  JavaScript de la página no puede leer.
+- Al volver a la app desde segundo plano, el estado se refresca solo.
+- Si la contraseña es temporal, no se puede usar la app hasta cambiarla.
+- Se adapta al modo claro y oscuro del móvil.
+
+### Instalarla en el móvil
+
+Es una PWA: se instala desde el navegador, sin tiendas de aplicaciones.
+
+- **Android (Chrome):** menú ⋮ → *Añadir a pantalla de inicio*.
+- **iPhone (Safari):** botón compartir → *Añadir a pantalla de inicio*.
+
+Una vez instalada se abre a pantalla completa, con su propio icono y sin barra
+de navegador. Requiere HTTPS, que Railway proporciona automáticamente.
 
 ## API disponible
 
