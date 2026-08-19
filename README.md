@@ -11,7 +11,7 @@ varias empresas.
 | 1 | Backend, autenticación, modelo de datos, fichajes, incidencias y auditoría | ✅ completada |
 | 2 | PWA: login, fichaje del empleado e historial | ✅ completada |
 | 3 | Panel de manager y vista de escritorio | ✅ completada |
-| 4 | Panel de empresa / administración | ⏳ pendiente |
+| 4 | Panel de empresa y administración | ✅ completada |
 | 5 | Alertas automáticas y horas extra | ⏳ pendiente |
 | 6 | Despliegue en Railway | ⏳ pendiente |
 
@@ -112,6 +112,7 @@ contenido se ensancha; en el móvil, a una barra inferior al alcance del pulgar.
 | **Equipo** | Responsables | Quién está fichado ahora mismo, horas por persona del periodo, detalle individual y exportaciones. |
 | **Historial** | Todos | Horas por día, semana o mes, con el desglose de fichajes de cada día y el balance frente a la jornada teórica. |
 | **Incidencias** | Todos | Las propias; los responsables ven además la bandeja de su equipo, con aprobación y rechazo. |
+| **Empresa** | Administradores | Resumen por equipo, alta y baja de personas, cambios de rol y equipo, gestión de equipos y consulta de la auditoría. |
 | **Perfil** | Todos | Datos personales, cambio de contraseña y cierre de sesión. |
 
 Detalles de comportamiento que merece la pena conocer:
@@ -184,6 +185,25 @@ Rangos: `?period=day|week|month&date=AAAA-MM-DD` o bien `?from=AAAA-MM-DD&to=AAA
 | `GET` | `/team/export/summary.csv` | Horas por persona y día |
 | `GET` | `/team/export/entries.csv` | Registro de fichajes con su origen |
 
+### Administración (administradores)
+
+| Método | Ruta | Descripción |
+|--------|------|-------------|
+| `GET` | `/admin/overview` | Cifras de la empresa con el desglose por equipo |
+| `GET` | `/admin/users` | Todas las personas, activas y de baja |
+| `POST` | `/admin/users` | Alta; devuelve la contraseña temporal una sola vez |
+| `PATCH` | `/admin/users/:id` | Datos, rol, equipo y jornada |
+| `POST` | `/admin/users/:id/deactivate` | Baja |
+| `POST` | `/admin/users/:id/activate` | Reactivación |
+| `POST` | `/admin/users/:id/reset-password` | Nueva contraseña temporal |
+| `GET` | `/admin/teams` | Equipos con sus responsables |
+| `POST` | `/admin/teams` | Crear equipo |
+| `PATCH` | `/admin/teams/:id` | Renombrar o desactivar |
+| `PUT` | `/admin/teams/:id/managers` | Fijar quién gestiona el equipo |
+
+La exportación global usa las mismas rutas de `/team/export/*`: para un
+administrador, el alcance ya es toda la empresa.
+
 ### Auditoría
 
 | Método | Ruta | Descripción |
@@ -245,6 +265,21 @@ Dos ficheros, cada uno con su propósito:
 Ambos se generan con separador `;` y marca UTF-8, de modo que Excel en español
 los abre en columnas y con los acentos correctos sin tocar nada. Cada
 exportación queda registrada en la auditoría.
+
+## Altas, bajas y contraseñas
+
+- El alta la hace un administrador. El servidor genera una **contraseña
+  temporal** y la devuelve una sola vez: es el único momento en que existe
+  fuera de su hash. Hay que entregarla por un canal privado, y la persona está
+  obligada a cambiarla en su primer acceso.
+- Si se pierde, se genera otra desde el panel. La anterior deja de valer y las
+  sesiones abiertas de esa persona se cierran.
+- Tres reglas protegen a la empresa de sí misma, aplicadas en el servidor y no
+  solo en la interfaz: nadie puede darse de baja ni cambiarse el rol a sí mismo,
+  y siempre debe quedar al menos un administrador activo.
+- Cambiar el rol o el equipo de alguien cierra sus sesiones para que las reabra
+  con el alcance nuevo. **Nunca se cierra la sesión de quien ejecuta el cambio**:
+  un administrador que se asigna un equipo a sí mismo se expulsaría solo.
 
 ## Bajas de usuarios
 

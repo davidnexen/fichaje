@@ -105,3 +105,10 @@ export const IconoEquipo = (props) => (
     <path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
   </Svg>
 );
+
+export const IconoEmpresa = (props) => (
+  <Svg {...props}>
+    <path d="M3 21h18M5 21V7l7-4 7 4v14" />
+    <path d="M9 21v-5h6v5M9 10h.01M15 10h.01M9 13.5h.01M15 13.5h.01" />
+  </Svg>
+);

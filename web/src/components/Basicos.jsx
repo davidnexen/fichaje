@@ -35,8 +35,13 @@ export const Cifra = ({ valor, etiqueta, tono }) => (
   </div>
 );
 
-/** Panel deslizante inferior: formularios sin salir de la pantalla actual. */
-export const Panel = ({ titulo, onCerrar, children }) => (
+/**
+ * Panel deslizante inferior: formularios sin salir de la pantalla actual.
+ *
+ * `etiquetaCerrar` importa: "Cancelar" promete deshacer, así que en un panel
+ * que solo muestra el resultado de algo ya hecho hay que decir "Cerrar".
+ */
+export const Panel = ({ titulo, onCerrar, etiquetaCerrar = 'Cancelar', children }) => (
   <div
     className="panel-fondo"
     role="dialog"
@@ -48,7 +53,7 @@ export const Panel = ({ titulo, onCerrar, children }) => (
       <div className="entre" style={{ marginBottom: 16 }}>
         <h2>{titulo}</h2>
         <button type="button" className="boton boton--enlace" onClick={onCerrar}>
-          Cancelar
+          {etiquetaCerrar}
         </button>
       </div>
       {children}

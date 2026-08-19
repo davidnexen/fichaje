@@ -11,6 +11,7 @@ import { ClockPage } from './pages/ClockPage.jsx';
 import { HistoryPage } from './pages/HistoryPage.jsx';
 import { IncidentsPage } from './pages/IncidentsPage.jsx';
 import { TeamPage } from './pages/TeamPage.jsx';
+import { CompanyPage } from './pages/CompanyPage.jsx';
 import { ProfilePage, CambioContrasena } from './pages/ProfilePage.jsx';
 import { api } from './api/client.js';
 
@@ -37,7 +38,7 @@ const PantallaContrasenaObligatoria = () => {
 };
 
 const Aplicacion = () => {
-  const { usuario, sesion, cargando, esResponsable } = useAuth();
+  const { usuario, sesion, cargando, esResponsable, esAdmin } = useAuth();
   const [pendientes, setPendientes] = useState(0);
 
   // Contador del distintivo de la pestaña de incidencias.
@@ -78,6 +79,7 @@ const Aplicacion = () => {
       <Route element={<Layout incidenciasPendientes={pendientes} />}>
         <Route path="/" element={<ClockPage />} />
         {esResponsable ? <Route path="/equipo" element={<TeamPage />} /> : null}
+        {esAdmin ? <Route path="/empresa" element={<CompanyPage />} /> : null}
         <Route path="/historial" element={<HistoryPage />} />
         <Route path="/incidencias" element={<IncidentsPage onCambio={setPendientes} />} />
         <Route path="/perfil" element={<ProfilePage />} />

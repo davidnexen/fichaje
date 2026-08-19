@@ -10,6 +10,7 @@ import {
   IconoIncidencia,
   IconoPerfil,
   IconoEquipo,
+  IconoEmpresa,
 } from './Iconos.jsx';
 
 /** `soloResponsables` marca las secciones que un empleado no llega a ver. */
@@ -18,6 +19,7 @@ const SECCIONES = [
   { ruta: '/equipo', etiqueta: 'Equipo', Icono: IconoEquipo, soloResponsables: true },
   { ruta: '/historial', etiqueta: 'Historial', Icono: IconoHistorial },
   { ruta: '/incidencias', etiqueta: 'Incidencias', Icono: IconoIncidencia },
+  { ruta: '/empresa', etiqueta: 'Empresa', Icono: IconoEmpresa, soloAdmin: true },
   { ruta: '/perfil', etiqueta: 'Perfil', Icono: IconoPerfil },
 ];
 
@@ -26,13 +28,17 @@ const TITULOS = {
   '/equipo': 'Mi equipo',
   '/historial': 'Mi historial',
   '/incidencias': 'Incidencias',
+  '/empresa': 'Empresa',
   '/perfil': 'Mi perfil',
 };
 
 export const Layout = ({ incidenciasPendientes = 0 }) => {
-  const { usuario, empresa, esResponsable } = useAuth();
+  const { usuario, empresa, esResponsable, esAdmin } = useAuth();
   const { pathname } = useLocation();
-  const secciones = SECCIONES.filter((seccion) => esResponsable || !seccion.soloResponsables);
+  const secciones = SECCIONES.filter(
+    (seccion) =>
+      (esResponsable || !seccion.soloResponsables) && (esAdmin || !seccion.soloAdmin),
+  );
 
   return (
     <div className="app">
@@ -51,7 +57,10 @@ export const Layout = ({ incidenciasPendientes = 0 }) => {
         <Outlet />
       </main>
 
-      <nav className="nav" aria-label="Secciones">
+      <nav
+        className={`nav ${secciones.length > 5 ? 'nav--compacta' : ''}`}
+        aria-label="Secciones"
+      >
         {secciones.map(({ ruta, etiqueta, Icono, exacta }) => (
           <NavLink
             key={ruta}

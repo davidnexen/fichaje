@@ -76,3 +76,80 @@ export const teamOverview = async ({ auth, query, now = new Date() }) => {
     },
   };
 };
+
+/**
+ * Vista agregada de toda la empresa, con el desglose por equipo.
+ *
+ * Responde a la pregunta del jefe: cómo va cada equipo, no cada persona. Se
+ * apoya en la misma fotografía que usa el panel de manager, así que las cifras
+ * de ambas pantallas no pueden discrepar.
+ */
+export const companyOverview = async ({ auth, query, now = new Date() }) => {
+  const { company } = auth;
+  const resumen = await teamOverview({ auth, query, now });
+
+  const equipos = await prisma.team.findMany({
+    where: { companyId: company.id },
+    include: { managers: { include: { user: true } } },
+    orderBy: { name: 'asc' },
+  });
+
+  /** Acumula las cifras de un conjunto de personas. */
+  const agregar = (filas) => {
+    const sumar = (selector) =>
+      Math.round(filas.reduce((total, fila) => total + (selector(fila) ?? 0), 0) * 100) / 100;
+    const contar = (estado) => filas.filter((fila) => fila.estado?.state === estado).length;
+    return {
+      people: filas.length,
+      workingNow: contar('WORKING'),
+      onBreakNow: contar('ON_BREAK'),
+      outNow: contar('OUT'),
+      workedHours: sumar((fila) => fila.periodo?.workedHours),
+      expectedHours: sumar((fila) => fila.periodo?.expectedHours),
+      balanceHours: sumar((fila) => fila.periodo?.balanceHours),
+      daysWithIncidents: filas.reduce(
+        (total, fila) => total + (fila.periodo?.daysWithIncidents ?? 0),
+        0,
+      ),
+    };
+  };
+
+  const porEquipo = equipos.map((equipo) => ({
+    team: equipo,
+    managers: equipo.managers.map((enlace) => enlace.user),
+    totals: agregar(resumen.rows.filter((fila) => fila.user.teamId === equipo.id)),
+  }));
+
+  // Los administradores no suelen pertenecer a ningún equipo: si no se
+  // recogieran aparte, sus horas desaparecerían del total de la empresa.
+  const sinEquipo = resumen.rows.filter((fila) => !fila.user.teamId);
+
+  return {
+    range: {
+      period: resumen.range.period,
+      startDate: resumen.range.startDate,
+      endDate: resumen.range.endDate,
+      timezone: resumen.range.timezone,
+    },
+    generatedAt: resumen.generatedAt,
+    timezone: resumen.timezone,
+    company: {
+      id: company.id,
+      name: company.name,
+      defaultWeeklyHours: Number(company.defaultWeeklyHours),
+      timezone: company.timezone,
+    },
+    totals: resumen.totals,
+    teams: porEquipo.map((entrada) => ({
+      id: entrada.team.id,
+      name: entrada.team.name,
+      isActive: entrada.team.isActive,
+      managers: entrada.managers.map((manager) => ({
+        id: manager.id,
+        fullName: `${manager.firstName} ${manager.lastName}`.trim(),
+      })),
+      totals: entrada.totals,
+    })),
+    unassigned: sinEquipo.length > 0 ? agregar(sinEquipo) : null,
+  };
+};

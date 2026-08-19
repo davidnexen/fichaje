@@ -78,6 +78,7 @@ export const AuthProvider = ({ children }) => {
       empresa: sesion?.company ?? null,
       timezone: sesion?.company?.timezone ?? 'Europe/Madrid',
       esResponsable: ['MANAGER', 'COMPANY_ADMIN', 'SUPER_ADMIN'].includes(sesion?.user?.role),
+      esAdmin: ['COMPANY_ADMIN', 'SUPER_ADMIN'].includes(sesion?.user?.role),
       cargando,
       entrar,
       salir,

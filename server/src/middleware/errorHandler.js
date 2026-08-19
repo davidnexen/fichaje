@@ -21,11 +21,22 @@ export const errorHandler = (err, req, res, next) => {
     });
   }
 
-  // Violación de restricción única de Prisma.
+  // Violación de restricción única de Prisma. Se traduce a un mensaje que
+  // pueda leer quien está rellenando el formulario, no a nombres de columnas.
   if (err?.code === 'P2002') {
-    const campos = Array.isArray(err.meta?.target) ? err.meta.target.join(', ') : 'un campo único';
+    const campos = Array.isArray(err.meta?.target) ? err.meta.target : [];
+    const MENSAJES = {
+      username: 'Ya existe una persona con ese nombre de usuario. Elige otro.',
+      email: 'Ese email ya está asignado a otra persona.',
+      name: 'Ya existe un equipo con ese nombre.',
+      slug: 'Ya existe una empresa con ese identificador.',
+    };
+    const mensaje = campos.map((campo) => MENSAJES[campo]).find(Boolean);
     return res.status(409).json({
-      error: { code: 'YA_EXISTE', message: `Ya existe un registro con ese valor (${campos}).` },
+      error: {
+        code: 'YA_EXISTE',
+        message: mensaje ?? 'Ya existe un registro con esos datos.',
+      },
     });
   }
   if (err?.code === 'P2025') {

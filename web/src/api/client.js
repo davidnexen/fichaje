@@ -55,6 +55,7 @@ const peticion = async (metodo, ruta, cuerpo) => {
 export const api = {
   get: (ruta) => peticion('GET', ruta),
   post: (ruta, cuerpo) => peticion('POST', ruta, cuerpo ?? {}),
+  put: (ruta, cuerpo) => peticion('PUT', ruta, cuerpo ?? {}),
   patch: (ruta, cuerpo) => peticion('PATCH', ruta, cuerpo),
 };
 

@@ -77,6 +77,9 @@ const crearCliente = () => {
     patch: function (ruta, cuerpo) {
       return this.peticion('PATCH', ruta, cuerpo);
     },
+    put: function (ruta, cuerpo) {
+      return this.peticion('PUT', ruta, cuerpo ?? {});
+    },
   };
 };
 
@@ -427,6 +430,159 @@ const main = async () => {
     const ultima = r.datos.logs[0];
     afirmar(ultima.actor?.username === 'ana.garcia', 'no consta quién exportó');
     return `exportado por ${ultima.actor.username} el ${ultima.createdAt}`;
+  });
+
+  // ─── Administración de la empresa ─────────────────────────────────────────
+  console.log('\nAdministración de la empresa');
+
+  await comprobar('el administrador ve el desglose por equipo de toda la empresa', async () => {
+    const r = await admin.get('/api/admin/overview?period=week');
+    afirmar(r.status === 200, `HTTP ${r.status}`);
+    const nombres = r.datos.teams.map((equipo) => equipo.name);
+    afirmar(nombres.length >= 2, `solo ve ${nombres.length} equipo(s)`);
+    // Las personas sin equipo (los administradores) no pueden desaparecer del total.
+    const enEquipos = r.datos.teams.reduce((total, equipo) => total + equipo.totals.people, 0);
+    const sueltas = r.datos.unassigned?.people ?? 0;
+    afirmar(
+      enEquipos + sueltas === r.datos.totals.people,
+      `los equipos suman ${enEquipos + sueltas} personas y el total dice ${r.datos.totals.people}`,
+    );
+    return `${nombres.join(', ')} · ${r.datos.totals.people} personas en total`;
+  });
+
+  let nuevaPersona = null;
+  let claveTemporal = null;
+  await comprobar('el alta genera una contraseña temporal de un solo uso', async () => {
+    const equipos = await admin.get('/api/admin/teams');
+    const equipo = equipos.datos.teams[0];
+    const sufijo = Date.now().toString(36).slice(-5);
+    const r = await admin.post('/api/admin/users', {
+      username: `prueba.${sufijo}`,
+      firstName: 'Persona',
+      lastName: 'De Prueba',
+      role: 'EMPLOYEE',
+      teamId: equipo.id,
+    });
+    afirmar(r.status === 201, `HTTP ${r.status}: ${JSON.stringify(r.datos)}`);
+    afirmar(r.datos.temporaryPassword, 'no devuelve la contraseña temporal');
+    afirmar(r.datos.user.mustChangePassword === true, 'no obliga a cambiarla');
+    afirmar(r.datos.user.passwordHash === undefined, 'la respuesta incluye el hash');
+    nuevaPersona = r.datos.user;
+    claveTemporal = r.datos.temporaryPassword;
+    return `${nuevaPersona.username} · contraseña de ${claveTemporal.length} caracteres`;
+  });
+
+  await comprobar('la contraseña temporal sirve para entrar una vez', async () => {
+    const cliente = crearCliente();
+    const r = await cliente.post('/api/auth/login', {
+      username: nuevaPersona.username,
+      password: claveTemporal,
+    });
+    afirmar(r.status === 200, `HTTP ${r.status}`);
+    afirmar(r.datos.mustChangePassword === true, 'no se le exige cambiarla');
+  });
+
+  await comprobar('un empleado no puede pertenecer a ningún equipo', async () => {
+    const r = await admin.post('/api/admin/users', {
+      username: 'sin.equipo.prueba',
+      firstName: 'Sin',
+      lastName: 'Equipo',
+      role: 'EMPLOYEE',
+    });
+    afirmar(r.status === 400, `esperaba 400 y llegó ${r.status}`);
+    return r.datos.error.message;
+  });
+
+  await comprobar('un nombre de usuario repetido se rechaza con un mensaje claro', async () => {
+    const equipos = await admin.get('/api/admin/teams');
+    const r = await admin.post('/api/admin/users', {
+      username: nuevaPersona.username,
+      firstName: 'Otra',
+      lastName: 'Persona',
+      role: 'EMPLOYEE',
+      teamId: equipos.datos.teams[0].id,
+    });
+    afirmar(r.status === 409, `esperaba 409 y llegó ${r.status}`);
+    afirmar(
+      !/companyId|passwordHash|prisma/i.test(r.datos.error.message),
+      `el mensaje filtra detalles técnicos: ${r.datos.error.message}`,
+    );
+    return r.datos.error.message;
+  });
+
+  await comprobar('el administrador no puede darse de baja ni cambiarse el rol', async () => {
+    const yo = (await admin.get('/api/auth/me')).datos.user;
+    const baja = await admin.post(`/api/admin/users/${yo.id}/deactivate`);
+    afirmar(baja.status === 409, `la baja devolvió ${baja.status}`);
+    const rol = await admin.patch(`/api/admin/users/${yo.id}`, { role: 'EMPLOYEE' });
+    afirmar(rol.status === 409, `el cambio de rol devolvió ${rol.status}`);
+    return `${baja.datos.error.message} / ${rol.datos.error.message}`;
+  });
+
+  await comprobar('asignarse un equipo a uno mismo no cierra la propia sesión', async () => {
+    const equipos = await admin.get('/api/admin/teams');
+    const equipo = equipos.datos.teams[0];
+    const yo = (await admin.get('/api/auth/me')).datos.user;
+    const previos = equipo.managers.map((manager) => manager.id);
+
+    const r = await admin.put(`/api/admin/teams/${equipo.id}/managers`, {
+      userIds: [...new Set([...previos, yo.id])],
+    });
+    afirmar(r.status === 200, `HTTP ${r.status}`);
+
+    // La sesión debe seguir viva justo después del cambio.
+    const despues = await admin.get('/api/auth/me');
+    afirmar(despues.status === 200, `la sesión se cerró sola (HTTP ${despues.status})`);
+
+    await admin.put(`/api/admin/teams/${equipo.id}/managers`, { userIds: previos });
+    return 'la sesión sobrevive al cambio';
+  });
+
+  await comprobar('dar de baja retira el acceso pero conserva a la persona', async () => {
+    const r = await admin.post(`/api/admin/users/${nuevaPersona.id}/deactivate`);
+    afirmar(r.status === 200, `HTTP ${r.status}`);
+    afirmar(r.datos.user.status === 'INACTIVE', 'no queda como inactiva');
+
+    const intento = await crearCliente().post('/api/auth/login', {
+      username: nuevaPersona.username,
+      password: claveTemporal,
+    });
+    afirmar(intento.status === 401, `todavía puede entrar (HTTP ${intento.status})`);
+
+    const listado = await admin.get('/api/admin/users');
+    const sigue = listado.datos.users.find((u) => u.id === nuevaPersona.id);
+    afirmar(sigue, 'la persona ha desaparecido de la base de datos');
+    afirmar(sigue.status === 'INACTIVE', 'su estado no es de baja');
+    return 'sigue en el sistema, marcada como de baja, sin poder entrar';
+  });
+
+  await comprobar('un manager no puede administrar la empresa', async () => {
+    // Sesión nueva: la anterior pudo cerrarse al reasignar responsables, y aquí
+    // queremos comprobar el bloqueo por rol (403), no por sesión caducada.
+    const manager = crearCliente();
+    await entrar(manager, 'ana.garcia', CLAVES.manager);
+
+    for (const ruta of ['/api/admin/overview', '/api/admin/users', '/api/admin/teams']) {
+      const r = await manager.get(ruta);
+      afirmar(r.status === 403, `${ruta} devolvió ${r.status}`);
+    }
+    const alta = await manager.post('/api/admin/users', {
+      username: 'intruso',
+      firstName: 'In',
+      lastName: 'Truso',
+      role: 'COMPANY_ADMIN',
+    });
+    afirmar(alta.status === 403, `el alta devolvió ${alta.status}`);
+    return 'bloqueado en consulta y en alta';
+  });
+
+  await comprobar('toda la administración queda auditada', async () => {
+    const r = await admin.get('/api/audit?limit=200');
+    const acciones = new Set(r.datos.logs.map((registro) => registro.action));
+    for (const esperada of ['user.create', 'user.deactivate', 'team.set_managers']) {
+      afirmar(acciones.has(esperada), `falta el registro de ${esperada}`);
+    }
+    return 'constan altas, bajas y cambios de responsables';
   });
 
   // ─── Contraseñas ──────────────────────────────────────────────────────────
