@@ -1,0 +1,27 @@
+# Dependencias
+node_modules/
+
+# Variables de entorno (NUNCA subir a GitHub)
+.env
+.env.*
+!.env.example
+
+# Builds
+dist/
+build/
+web/dev-dist/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Sistema
+.DS_Store
+Thumbs.db
+
+# Editores
+.vscode/
+.idea/
+
+# Prisma
+server/prisma/*.db

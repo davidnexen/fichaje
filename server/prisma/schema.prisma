@@ -1,0 +1,308 @@
+// ─────────────────────────────────────────────────────────────────────────────
+//  fichaje — esquema de datos
+//
+//  Principios que sostiene este esquema:
+//  1. Los fichajes son INMUTABLES: no se editan ni se borran. Una corrección
+//     anula el registro anterior y crea uno nuevo, siempre ligado a una
+//     Incidencia con su rastro de quién lo pidió y quién lo aprobó.
+//  2. Todo se guarda en UTC. El "día" y la "semana" de los informes se
+//     calculan en la zona horaria de la empresa (Company.timezone).
+//  3. Multi-empresa desde el día 1: toda entidad cuelga de una Company y todas
+//     las consultas van filtradas por companyId.
+//  4. Las bajas no borran: se desactiva el usuario y sus fichajes se conservan
+//     (obligación legal de conservar el registro horario 4 años).
+// ─────────────────────────────────────────────────────────────────────────────
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────── ENUMS ───────────────────────────────
+
+enum Role {
+  EMPLOYEE // empleado
+  MANAGER // manager (puede gestionar varios equipos)
+  COMPANY_ADMIN // administrador de la empresa
+  SUPER_ADMIN // administrador de la plataforma (futuro multi-empresa)
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE // baja: nunca se borra, se desactiva
+}
+
+enum EntryType {
+  CLOCK_IN // entrada
+  CLOCK_OUT // salida
+  BREAK_START // inicio de pausa
+  BREAK_END // fin de pausa
+}
+
+enum EntrySource {
+  WEB // fichaje normal desde la PWA
+  PWA_OFFLINE_SYNC // fichaje encolado sin conexión (fase 2)
+  INCIDENT_CORRECTION // creado al aprobar una incidencia
+  ADMIN_MANUAL // alta manual por un administrador (queda auditada)
+}
+
+enum IncidentType {
+  MISSED_ENTRY // olvidó fichar
+  TIME_CORRECTION // corregir o anular un fichaje existente
+  ABSENCE // fase 2
+  VACATION // fase 2
+}
+
+enum IncidentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED // retirada por quien la creó
+}
+
+enum AlertType {
+  MISSING_CLOCK_OUT // se fue sin fichar la salida
+  LONG_SESSION_NO_BREAK // demasiadas horas seguidas sin pausa
+  EXCESSIVE_DAILY_HOURS // demasiadas horas en un mismo día
+}
+
+enum AlertStatus {
+  OPEN
+  ACKNOWLEDGED
+  DISMISSED
+}
+
+// ─────────────────────────────── EMPRESA ───────────────────────────────
+
+model Company {
+  id       String @id @default(cuid())
+  name     String
+  slug     String @unique
+  timezone String @default("Europe/Madrid") // define el "día laboral" en los informes
+  locale   String @default("es-ES")
+
+  // jornada teórica por defecto (sobreescribible por usuario)
+  defaultWeeklyHours     Decimal @default(40) @db.Decimal(5, 2)
+  defaultWorkdaysPerWeek Int     @default(5)
+
+  // umbrales para las alertas automáticas (fase 5)
+  maxDailyHours        Decimal @default(9) @db.Decimal(5, 2)
+  maxHoursWithoutBreak Decimal @default(6) @db.Decimal(5, 2)
+
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  teams       Team[]
+  users       User[]
+  timeEntries TimeEntry[]
+  incidents   Incident[]
+  alerts      Alert[]
+  auditLogs   AuditLog[]
+}
+
+model Team {
+  id        String   @id @default(cuid())
+  companyId String
+  name      String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company  Company       @relation(fields: [companyId], references: [id])
+  members  User[]        @relation("TeamMembers")
+  managers TeamManager[]
+
+  @@unique([companyId, name])
+  @@index([companyId])
+}
+
+/// Tabla puente: un manager puede tener asignados VARIOS equipos.
+model TeamManager {
+  id        String   @id @default(cuid())
+  teamId    String
+  userId    String
+  createdAt DateTime @default(now())
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, userId])
+  @@index([userId])
+}
+
+// ─────────────────────────────── USUARIO ───────────────────────────────
+
+model User {
+  id        String  @id @default(cuid())
+  companyId String
+  teamId    String? // un usuario pertenece a UN solo equipo (los admins pueden no tener)
+
+  username     String  @unique // identificador de login
+  email        String? @unique // opcional; necesario para el resumen semanal (fase 2)
+  passwordHash String // bcrypt. Nunca se serializa ni se escribe en logs
+  firstName    String
+  lastName     String
+
+  role   Role       @default(EMPLOYEE)
+  status UserStatus @default(ACTIVE)
+
+  // jornada teórica individual; si es null se usa la de la empresa
+  weeklyHoursTarget Decimal? @db.Decimal(5, 2)
+  workdaysPerWeek   Int?
+
+  mustChangePassword Boolean   @default(false) // alta con contraseña temporal
+  tokenVersion       Int       @default(0) // subirlo invalida todos sus JWT al instante
+  lastLoginAt        DateTime?
+  deactivatedAt      DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company           Company       @relation(fields: [companyId], references: [id])
+  team              Team?         @relation("TeamMembers", fields: [teamId], references: [id])
+  managedTeams      TeamManager[]
+  timeEntries       TimeEntry[]   @relation("EntryOwner")
+  createdEntries    TimeEntry[]   @relation("EntryCreator")
+  incidents         Incident[]    @relation("IncidentSubject")
+  incidentsCreated  Incident[]    @relation("IncidentCreator")
+  incidentsResolved Incident[]    @relation("IncidentResolver")
+  alerts            Alert[]       @relation("AlertSubject")
+  alertsHandled     Alert[]       @relation("AlertHandler")
+  auditLogs         AuditLog[]
+
+  @@index([companyId, status])
+  @@index([teamId])
+}
+
+// ─────────────────────────────── FICHAJE ───────────────────────────────
+// INMUTABLE: nunca se actualiza el timestamp ni se borra la fila.
+// Corregir = anular (voidedAt) + crear uno nuevo, ambos ligados a una Incidencia.
+
+model TimeEntry {
+  id        String @id @default(cuid())
+  companyId String // desnormalizado: exportar por empresa sin joins
+  userId    String
+
+  type       EntryType
+  occurredAt DateTime    @default(now()) // SIEMPRE generado por el servidor (UTC)
+  source     EntrySource @default(WEB)
+
+  // trazabilidad del origen
+  ipAddress        String?
+  userAgent        String?
+  createdByUserId  String // normalmente el propio usuario; distinto si viene de una incidencia
+  clientReportedAt DateTime? // solo fichajes offline (fase 2): hora que declaró el móvil
+
+  // anulación (nunca borrado físico)
+  voidedAt           DateTime?
+  voidReason         String?
+  voidedByIncidentId String?
+
+  // si este fichaje nació de una incidencia aprobada
+  createdByIncidentId String?
+
+  createdAt DateTime @default(now())
+
+  company           Company    @relation(fields: [companyId], references: [id])
+  user              User       @relation("EntryOwner", fields: [userId], references: [id])
+  createdBy         User       @relation("EntryCreator", fields: [createdByUserId], references: [id])
+  voidedByIncident  Incident?  @relation("IncidentVoidedEntries", fields: [voidedByIncidentId], references: [id])
+  createdByIncident Incident?  @relation("IncidentCreatedEntries", fields: [createdByIncidentId], references: [id])
+  targetedBy        Incident[] @relation("IncidentTargetEntry")
+
+  @@index([userId, occurredAt])
+  @@index([companyId, occurredAt])
+}
+
+// ─────────────────────────────── INCIDENCIA ───────────────────────────────
+
+model Incident {
+  id        String @id @default(cuid())
+  companyId String
+
+  subjectUserId   String // usuario afectado
+  createdByUserId String // quien la abre (él mismo o su manager)
+
+  type   IncidentType
+  status IncidentStatus @default(PENDING)
+  reason String // justificación obligatoria
+
+  // --- corrección / olvido de fichaje ---
+  targetEntryId String? // fichaje a anular, si aplica
+  proposedType  EntryType? // fichaje que se quiere crear
+  proposedAt    DateTime? // hora propuesta
+
+  // --- ausencias y vacaciones (campos listos, se usan en fase 2) ---
+  startDate DateTime? @db.Date
+  endDate   DateTime? @db.Date
+
+  resolvedByUserId String?
+  resolvedAt       DateTime?
+  resolutionNote   String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company        Company     @relation(fields: [companyId], references: [id])
+  subjectUser    User        @relation("IncidentSubject", fields: [subjectUserId], references: [id])
+  createdBy      User        @relation("IncidentCreator", fields: [createdByUserId], references: [id])
+  resolvedBy     User?       @relation("IncidentResolver", fields: [resolvedByUserId], references: [id])
+  targetEntry    TimeEntry?  @relation("IncidentTargetEntry", fields: [targetEntryId], references: [id])
+  createdEntries TimeEntry[] @relation("IncidentCreatedEntries")
+  voidedEntries  TimeEntry[] @relation("IncidentVoidedEntries")
+
+  @@index([companyId, status])
+  @@index([subjectUserId, createdAt])
+}
+
+// ─────────────────────── ALERTAS AUTOMÁTICAS (fase 5) ───────────────────────
+
+model Alert {
+  id        String @id @default(cuid())
+  companyId String
+  userId    String
+
+  type      AlertType
+  status    AlertStatus @default(OPEN)
+  localDate DateTime    @db.Date // día (en la zona de la empresa) al que se refiere
+  detail    Json? // p.ej. { "horasSinPausa": 7.5 }
+
+  acknowledgedByUserId String?
+  acknowledgedAt       DateTime?
+  createdAt            DateTime  @default(now())
+
+  company        Company @relation(fields: [companyId], references: [id])
+  user           User    @relation("AlertSubject", fields: [userId], references: [id])
+  acknowledgedBy User?   @relation("AlertHandler", fields: [acknowledgedByUserId], references: [id])
+
+  @@unique([userId, type, localDate]) // idempotencia: el job no duplica alertas
+  @@index([companyId, status])
+}
+
+// ─────────────────────────────── AUDITORÍA ───────────────────────────────
+
+model AuditLog {
+  id          String  @id @default(cuid())
+  companyId   String?
+  actorUserId String? // null = acción automática del sistema
+
+  action     String // "auth.login", "user.create", "incident.approve", "entry.void"...
+  entityType String // "User", "TimeEntry", "Incident"...
+  entityId   String?
+  before     Json?
+  after      Json?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  company Company? @relation(fields: [companyId], references: [id])
+  actor   User?    @relation(fields: [actorUserId], references: [id])
+
+  @@index([companyId, createdAt])
+  @@index([entityType, entityId])
+}
