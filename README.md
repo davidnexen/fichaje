@@ -57,6 +57,12 @@ fichaje/
 └── .env.example            variables de entorno a configurar
 ```
 
+## Probarlo en tu ordenador
+
+Con Docker basta un comando (`docker compose up`) y la aplicación queda en
+`http://localhost:3000` con datos de prueba ya cargados. Los pasos, y la
+alternativa sin Docker, están en **[LOCAL.md](LOCAL.md)**.
+
 ## Despliegue
 
 La guía paso a paso para ponerlo en marcha está en **[DESPLIEGUE.md](DESPLIEGUE.md)**.

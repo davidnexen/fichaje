@@ -15,7 +15,8 @@
     "db:studio": "dotenv -e ../.env -- prisma studio",
     "test": "node --env-file-if-exists=../.env --test \"test/**/*.test.js\"",
     "postinstall": "prisma generate",
-    "db:bootstrap:auto": "node prisma/bootstrap.js --auto"
+    "db:bootstrap:auto": "node prisma/bootstrap.js --auto",
+    "db:seed:auto": "node prisma/seed.js --si-vacio"
   },
   "dependencies": {
     "@prisma/client": "^6.2.1",

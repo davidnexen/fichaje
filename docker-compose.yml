@@ -1,0 +1,47 @@
+# ─────────────────────────────────────────────────────────────────────────────
+#  fichaje en tu ordenador, con un solo comando:
+#
+#      docker compose up
+#
+#  Levanta la base de datos y la aplicación, crea las tablas y la rellena con
+#  datos de prueba. Cuando termine, abre:  http://localhost:3000
+#
+#  Para parar:            Ctrl + C
+#  Para empezar de cero:  docker compose down -v
+# ─────────────────────────────────────────────────────────────────────────────
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: fichaje
+      POSTGRES_PASSWORD: fichaje_local
+      POSTGRES_DB: fichaje
+    volumes:
+      - datos:/var/lib/postgresql/data
+    healthcheck:
+      # La aplicación no arranca hasta que la base de datos acepta conexiones.
+      test: ['CMD-SHELL', 'pg_isready -U fichaje -d fichaje']
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://fichaje:fichaje_local@db:5432/fichaje?schema=public
+      # Clave de pruebas: en tu ordenador no protege nada real. La de producción
+      # se configura en Railway y no debe parecerse a esta.
+      JWT_SECRET: clave-solo-para-pruebas-locales-no-usar-en-produccion-0123456789
+      # En modo desarrollo la cookie de sesión no exige HTTPS, que es lo que
+      # permite entrar por http://localhost.
+      NODE_ENV: development
+      PORT: '3000'
+      TRUST_PROXY: '0'
+    ports:
+      - '3000:3000'
+
+volumes:
+  datos:

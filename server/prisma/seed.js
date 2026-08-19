@@ -16,6 +16,13 @@ if (process.env.NODE_ENV === 'production') {
   process.exit(1);
 }
 
+/**
+ * Con `--si-vacio` solo siembra si la base de datos está recién creada. Es lo
+ * que usa `docker compose up`: la primera vez rellena los datos de prueba, y en
+ * los arranques siguientes respeta lo que hayas ido creando tú.
+ */
+const SOLO_SI_VACIO = process.argv.includes('--si-vacio');
+
 const TZ = 'Europe/Madrid';
 const ROUNDS = 10; // en desarrollo bajamos el coste de bcrypt para que el seed sea rápido
 
@@ -57,6 +64,11 @@ const limpiar = async () => {
 };
 
 const main = async () => {
+  if (SOLO_SI_VACIO && (await prisma.company.count()) > 0) {
+    console.log('[seed] La base de datos ya tiene datos: no se toca nada.');
+    return;
+  }
+
   console.log('[seed] limpiando base de datos...');
   await limpiar();
 

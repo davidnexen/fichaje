@@ -23,6 +23,7 @@
     "verify": "node scripts/verificar.mjs",
     "dev:web": "npm run dev --workspace web",
     "start:production": "npm run db:deploy --workspace server && npm run db:bootstrap:auto --workspace server && npm run start --workspace server",
-    "db:bootstrap": "npm run db:bootstrap --workspace server"
+    "db:bootstrap": "npm run db:bootstrap --workspace server",
+    "start:local": "npm run db:deploy --workspace server && npm run db:seed:auto --workspace server && npm run start --workspace server"
   }
 }
