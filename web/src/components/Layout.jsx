@@ -4,10 +4,18 @@
  */
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
-import { IconoReloj, IconoHistorial, IconoIncidencia, IconoPerfil } from './Iconos.jsx';
+import {
+  IconoReloj,
+  IconoHistorial,
+  IconoIncidencia,
+  IconoPerfil,
+  IconoEquipo,
+} from './Iconos.jsx';
 
+/** `soloResponsables` marca las secciones que un empleado no llega a ver. */
 const SECCIONES = [
   { ruta: '/', etiqueta: 'Fichar', Icono: IconoReloj, exacta: true },
+  { ruta: '/equipo', etiqueta: 'Equipo', Icono: IconoEquipo, soloResponsables: true },
   { ruta: '/historial', etiqueta: 'Historial', Icono: IconoHistorial },
   { ruta: '/incidencias', etiqueta: 'Incidencias', Icono: IconoIncidencia },
   { ruta: '/perfil', etiqueta: 'Perfil', Icono: IconoPerfil },
@@ -15,14 +23,16 @@ const SECCIONES = [
 
 const TITULOS = {
   '/': 'Fichar',
+  '/equipo': 'Mi equipo',
   '/historial': 'Mi historial',
   '/incidencias': 'Incidencias',
   '/perfil': 'Mi perfil',
 };
 
 export const Layout = ({ incidenciasPendientes = 0 }) => {
-  const { usuario, empresa } = useAuth();
+  const { usuario, empresa, esResponsable } = useAuth();
   const { pathname } = useLocation();
+  const secciones = SECCIONES.filter((seccion) => esResponsable || !seccion.soloResponsables);
 
   return (
     <div className="app">
@@ -42,7 +52,7 @@ export const Layout = ({ incidenciasPendientes = 0 }) => {
       </main>
 
       <nav className="nav" aria-label="Secciones">
-        {SECCIONES.map(({ ruta, etiqueta, Icono, exacta }) => (
+        {secciones.map(({ ruta, etiqueta, Icono, exacta }) => (
           <NavLink
             key={ruta}
             to={ruta}

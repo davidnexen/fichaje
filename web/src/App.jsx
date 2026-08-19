@@ -10,6 +10,7 @@ import { LoginPage } from './pages/LoginPage.jsx';
 import { ClockPage } from './pages/ClockPage.jsx';
 import { HistoryPage } from './pages/HistoryPage.jsx';
 import { IncidentsPage } from './pages/IncidentsPage.jsx';
+import { TeamPage } from './pages/TeamPage.jsx';
 import { ProfilePage, CambioContrasena } from './pages/ProfilePage.jsx';
 import { api } from './api/client.js';
 
@@ -36,18 +37,23 @@ const PantallaContrasenaObligatoria = () => {
 };
 
 const Aplicacion = () => {
-  const { usuario, sesion, cargando } = useAuth();
+  const { usuario, sesion, cargando, esResponsable } = useAuth();
   const [pendientes, setPendientes] = useState(0);
 
   // Contador del distintivo de la pestaña de incidencias.
   const contarPendientes = useCallback(async () => {
     try {
-      const datos = await api.get('/incidents?scope=mine&status=PENDING');
-      setPendientes(datos.incidents.length);
+      // Un responsable ve el pendiente de su equipo; un empleado, el suyo.
+      const alcance = esResponsable ? 'team' : 'mine';
+      const datos = await api.get(`/incidents?scope=${alcance}&status=PENDING`);
+      const relevantes = esResponsable
+        ? datos.incidents.filter((i) => i.subjectUserId !== usuario?.id)
+        : datos.incidents;
+      setPendientes(relevantes.length);
     } catch {
       setPendientes(0);
     }
-  }, []);
+  }, [esResponsable, usuario?.id]);
 
   useEffect(() => {
     if (usuario) contarPendientes();
@@ -71,6 +77,7 @@ const Aplicacion = () => {
       <Route path="/login" element={<Navigate to="/" replace />} />
       <Route element={<Layout incidenciasPendientes={pendientes} />}>
         <Route path="/" element={<ClockPage />} />
+        {esResponsable ? <Route path="/equipo" element={<TeamPage />} /> : null}
         <Route path="/historial" element={<HistoryPage />} />
         <Route path="/incidencias" element={<IncidentsPage onCambio={setPendientes} />} />
         <Route path="/perfil" element={<ProfilePage />} />

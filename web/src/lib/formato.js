@@ -176,3 +176,19 @@ export const zonaAUtc = (isoDate, horaMinuto, timeZone) => {
   instante = new Date(comoUtc - desfaseZona(instante, timeZone) * 60000);
   return instante;
 };
+
+/** Hora actual (HH:MM) en la zona indicada, redondeada a los 5 minutos previos. */
+export const horaActualEn = (timeZone) => {
+  const partes = Object.fromEntries(
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone,
+      hour12: false,
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+      .formatToParts(new Date())
+      .map((parte) => [parte.type, parte.value]),
+  );
+  const minutos = Math.floor(Number(partes.minute) / 5) * 5;
+  return `${partes.hour}:${String(minutos).padStart(2, '0')}`;
+};

@@ -7,7 +7,7 @@
 import { useEffect, useState } from 'react';
 import { api, consultaRango } from '../api/client.js';
 import { Aviso, Panel } from './Basicos.jsx';
-import { ETIQUETAS_FICHAJE, hora, hoyEn, zonaAUtc } from '../lib/formato.js';
+import { ETIQUETAS_FICHAJE, hora, horaActualEn, hoyEn, zonaAUtc } from '../lib/formato.js';
 
 const TIPOS = [
   { valor: 'MISSED_ENTRY', etiqueta: 'Olvidé fichar' },
@@ -16,10 +16,18 @@ const TIPOS = [
 
 export const FormularioIncidencia = ({ fechaInicial, timezone, onCerrar, onCreada }) => {
   const hoy = hoyEn(timezone);
+  /**
+   * Hora sugerida: para un día pasado, el final de jornada habitual; para hoy,
+   * la hora actual. Proponer las 18:00 un martes por la mañana obliga al
+   * empleado a corregirla siempre, porque una hora futura no es válida.
+   */
+  const horaSugerida = (dia) => (dia === hoy ? horaActualEn(timezone) : '18:00');
+
   const [fecha, setFecha] = useState(fechaInicial ?? hoy);
   const [tipo, setTipo] = useState('MISSED_ENTRY');
   const [tipoFichaje, setTipoFichaje] = useState('CLOCK_OUT');
-  const [horaPropuesta, setHoraPropuesta] = useState('18:00');
+  const [horaPropuesta, setHoraPropuesta] = useState(() => horaSugerida(fechaInicial ?? hoy));
+  const [horaEditada, setHoraEditada] = useState(false);
   const [fichajeObjetivo, setFichajeObjetivo] = useState('');
   const [motivo, setMotivo] = useState('');
   const [fichajesDelDia, setFichajesDelDia] = useState(null);
@@ -99,7 +107,12 @@ export const FormularioIncidencia = ({ fechaInicial, timezone, onCerrar, onCread
             required
             max={hoy}
             value={fecha}
-            onChange={(evento) => setFecha(evento.target.value)}
+            onChange={(evento) => {
+              const nueva = evento.target.value;
+              setFecha(nueva);
+              // Se reajusta la sugerencia salvo que el empleado ya la haya fijado.
+              if (!horaEditada) setHoraPropuesta(horaSugerida(nueva));
+            }}
           />
         </div>
 
@@ -158,7 +171,10 @@ export const FormularioIncidencia = ({ fechaInicial, timezone, onCerrar, onCread
                 type="time"
                 required
                 value={horaPropuesta}
-                onChange={(evento) => setHoraPropuesta(evento.target.value)}
+                onChange={(evento) => {
+                  setHoraPropuesta(evento.target.value);
+                  setHoraEditada(true);
+                }}
               />
               <span className="campo__ayuda">Hora de {timezone}</span>
             </div>

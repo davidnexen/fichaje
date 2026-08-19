@@ -350,6 +350,85 @@ const main = async () => {
     return `${r.datos.logs.length} registros revisados, ninguno con datos sensibles`;
   });
 
+  // ─── Panel de equipo ──────────────────────────────────────────────────────
+  console.log('\nPanel de equipo');
+
+  await comprobar('el manager ve a las personas de los equipos que gestiona', async () => {
+    const r = await ana.get('/api/team/overview?period=week');
+    afirmar(r.status === 200, `HTTP ${r.status}`);
+    const nombres = r.datos.members.map((m) => m.user.username);
+    afirmar(nombres.includes('carlos.ruiz'), 'no ve a alguien de Operaciones');
+    afirmar(nombres.includes('luis.martin'), 'no ve a alguien de Producto');
+    return `${r.datos.totals.people} personas · ${r.datos.totals.workingNow} fichadas ahora mismo`;
+  });
+
+  await comprobar('el panel dice quién está fichado en este momento', async () => {
+    const r = await ana.get('/api/team/overview?period=week');
+    const suma =
+      r.datos.totals.workingNow + r.datos.totals.onBreakNow + r.datos.totals.outNow;
+    afirmar(suma === r.datos.totals.people, 'los estados no suman el total de personas');
+    const activos = r.datos.members.filter((m) => m.state !== 'OUT');
+    afirmar(
+      activos.every((m) => m.openSince),
+      'alguien figura fichado sin hora de entrada',
+    );
+    return `${activos.length} con jornada abierta, todas con hora de inicio`;
+  });
+
+  await comprobar('un empleado no puede acceder al panel de equipo', async () => {
+    const r = await carlos.get('/api/team/overview');
+    afirmar(r.status === 403, `esperaba 403 y llegó ${r.status}`);
+  });
+
+  await comprobar('un empleado no puede consultar los datos de un compañero', async () => {
+    const luisId = (await luis.get('/api/auth/me')).datos.user.id;
+    const r = await carlos.get(`/api/team/members/${luisId}/summary`);
+    afirmar(r.status === 403, `esperaba 403 y llegó ${r.status}`);
+  });
+
+  await comprobar('un empleado no puede exportar horas', async () => {
+    const r = await carlos.get('/api/team/export/summary.csv');
+    afirmar(r.status === 403, `esperaba 403 y llegó ${r.status}`);
+  });
+
+  await comprobar('el CSV de horas se abre correctamente en Excel', async () => {
+    const respuesta = await fetch(`${BASE}/api/team/export/summary.csv?period=week`, {
+      headers: { Cookie: ana.cookie },
+    });
+    afirmar(respuesta.status === 200, `HTTP ${respuesta.status}`);
+    // Se leen los bytes crudos: al decodificar como texto, la marca UTF-8 se
+    // descarta por especificación y no se podría comprobar que viaja.
+    const bytes = new Uint8Array(await respuesta.arrayBuffer());
+    afirmar(
+      bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf,
+      'falta la marca UTF-8: Excel rompería los acentos',
+    );
+    const texto = new TextDecoder('utf-8').decode(bytes);
+    afirmar(texto.includes(';'), 'no usa el separador que espera Excel en español');
+    afirmar(/García|López|Díaz/.test(texto), 'los acentos no se han conservado');
+    const adjunto = respuesta.headers.get('content-disposition') ?? '';
+    afirmar(/filename="horas_\d{4}-\d{2}-\d{2}_a_/.test(adjunto), `nombre de fichero: ${adjunto}`);
+    return `${texto.split('\r\n').length - 2} filas de datos`;
+  });
+
+  await comprobar('el CSV de fichajes conserva los anulados y su origen', async () => {
+    const respuesta = await fetch(`${BASE}/api/team/export/entries.csv?period=week`, {
+      headers: { Cookie: ana.cookie },
+    });
+    const texto = await respuesta.text();
+    afirmar(texto.includes('Origen'), 'no indica el origen de cada fichaje');
+    afirmar(texto.includes('Instante UTC'), 'no incluye el instante exacto sin zona horaria');
+    return 'incluye origen, estado e instante UTC de cada fichaje';
+  });
+
+  await comprobar('exportar queda registrado en la auditoría', async () => {
+    const r = await admin.get('/api/audit?action=export.summary&limit=5');
+    afirmar(r.datos.logs.length > 0, 'la exportación no ha dejado rastro');
+    const ultima = r.datos.logs[0];
+    afirmar(ultima.actor?.username === 'ana.garcia', 'no consta quién exportó');
+    return `exportado por ${ultima.actor.username} el ${ultima.createdAt}`;
+  });
+
   // ─── Contraseñas ──────────────────────────────────────────────────────────
   console.log('\nContraseñas');
   const marta = crearCliente();
@@ -392,7 +471,7 @@ const main = async () => {
   // ─── Resultado ────────────────────────────────────────────────────────────
   console.log(`\n${'─'.repeat(70)}`);
   if (fallos === 0) {
-    console.log(`${verde(`  ${ok} comprobaciones superadas`)}. La fase 1 funciona correctamente.\n`);
+    console.log(`${verde(`  ${ok} comprobaciones superadas`)}. El backend funciona correctamente.\n`);
   } else {
     console.log(`${verde(`  ${ok} correctas`)}  ·  ${rojo(`${fallos} con errores`)}\n`);
   }

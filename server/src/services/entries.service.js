@@ -100,3 +100,48 @@ export const createEntry = async ({ actor, subject, type, req, source = 'WEB' })
     return entry;
   });
 };
+
+/**
+ * Estado actual de VARIOS usuarios con una sola consulta.
+ *
+ * El panel de manager necesita saber quién está fichado ahora mismo. Consultar
+ * usuario por usuario funcionaría con un equipo de cinco personas y se caería
+ * con uno de cincuenta, así que se leen todos los fichajes de una vez y los
+ * estados se reconstruyen en memoria.
+ */
+export const getStatesForUsers = async (userIds, now = new Date()) => {
+  const estados = new Map();
+  if (userIds.length === 0) return estados;
+
+  const desde = new Date(now.getTime() - LOOKBACK_DAYS * 24 * 3_600_000);
+  const fichajes = await prisma.timeEntry.findMany({
+    where: {
+      userId: { in: userIds },
+      voidedAt: null,
+      occurredAt: { gte: desde, lt: new Date(now.getTime() + 1000) },
+    },
+    orderBy: { occurredAt: 'asc' },
+  });
+
+  const porUsuario = new Map(userIds.map((id) => [id, []]));
+  for (const fichaje of fichajes) porUsuario.get(fichaje.userId)?.push(fichaje);
+
+  for (const userId of userIds) {
+    const propios = porUsuario.get(userId) ?? [];
+    const { state, openSince, sessions } = buildSessions(propios, now);
+    const abierta = sessions.find((sesion) => sesion.open) ?? null;
+    const pausaAbierta = abierta?.breaks.find((pausa) => pausa.open) ?? null;
+    const ultimo = propios.length ? propios[propios.length - 1] : null;
+
+    estados.set(userId, {
+      state,
+      stateLabel: ETIQUETAS_ESTADO[state],
+      openSince,
+      breakSince: pausaAbierta?.start ?? null,
+      allowedActions: ALLOWED_TRANSITIONS[state],
+      lastEntry: ultimo ? { id: ultimo.id, type: ultimo.type, occurredAt: ultimo.occurredAt } : null,
+    });
+  }
+
+  return estados;
+};

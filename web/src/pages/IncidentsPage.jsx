@@ -1,47 +1,50 @@
 /**
- * Incidencias propias del empleado: qué ha solicitado y en qué estado está.
+ * Incidencias.
+ *
+ * Un empleado ve solo las suyas. Un responsable ve además la bandeja de su
+ * equipo, que es la vista que abre por defecto porque es donde tiene trabajo
+ * pendiente.
  */
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api/client.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { Aviso, Cargando, Tarjeta, Vacio } from '../components/Basicos.jsx';
 import { FormularioIncidencia } from '../components/FormularioIncidencia.jsx';
+import { ResolverIncidencia } from '../components/ResolverIncidencia.jsx';
+import { TarjetaIncidencia } from '../components/TarjetaIncidencia.jsx';
 import { IconoMas } from '../components/Iconos.jsx';
-import {
-  CLASES_ESTADO_INCIDENCIA,
-  ETIQUETAS_ESTADO_INCIDENCIA,
-  ETIQUETAS_FICHAJE,
-  fechaHora,
-  hoyEn,
-} from '../lib/formato.js';
-
-const DESCRIPCIONES = {
-  MISSED_ENTRY: 'Olvido de fichaje',
-  TIME_CORRECTION: 'Anulación de fichaje',
-  ABSENCE: 'Ausencia',
-  VACATION: 'Vacaciones',
-};
+import { hoyEn } from '../lib/formato.js';
 
 export const IncidentsPage = ({ onCambio }) => {
-  const { timezone } = useAuth();
+  const { timezone, esResponsable, usuario } = useAuth();
+  const [vista, setVista] = useState(esResponsable ? 'team' : 'mine');
   const [incidencias, setIncidencias] = useState(null);
   const [error, setError] = useState(null);
   const [creando, setCreando] = useState(false);
+  const [resolviendo, setResolviendo] = useState(null);
   const [retirando, setRetirando] = useState(null);
 
   const cargar = useCallback(async () => {
     try {
-      const datos = await api.get('/incidents?scope=mine');
+      const datos = await api.get(`/incidents?scope=${vista}`);
       setIncidencias(datos.incidents);
       setError(null);
-      onCambio?.(datos.incidents.filter((i) => i.status === 'PENDING').length);
+      // El distintivo de la navegación cuenta lo que requiere acción del usuario:
+      // para un responsable, lo pendiente de su equipo; para un empleado, lo suyo.
+      const pendientes = datos.incidents.filter((i) => i.status === 'PENDING');
+      onCambio?.(
+        vista === 'team'
+          ? pendientes.filter((i) => i.subjectUserId !== usuario.id).length
+          : pendientes.length,
+      );
     } catch (fallo) {
       setError(fallo.message);
       setIncidencias([]);
     }
-  }, [onCambio]);
+  }, [vista, onCambio, usuario.id]);
 
   useEffect(() => {
+    setIncidencias(null);
     cargar();
   }, [cargar]);
 
@@ -61,86 +64,111 @@ export const IncidentsPage = ({ onCambio }) => {
 
   const pendientes = incidencias.filter((i) => i.status === 'PENDING');
   const resueltas = incidencias.filter((i) => i.status !== 'PENDING');
+  const enEquipo = vista === 'team';
 
-  const describir = (incidencia) => {
-    if (incidencia.proposedType && incidencia.proposedAt) {
-      return `${ETIQUETAS_FICHAJE[incidencia.proposedType]} a las ${fechaHora(
-        incidencia.proposedAt,
-        timezone,
-      )}`;
-    }
-    if (incidencia.targetEntry) {
-      return `Anular ${ETIQUETAS_FICHAJE[
-        incidencia.targetEntry.type
-      ].toLowerCase()} de las ${fechaHora(incidencia.targetEntry.occurredAt, timezone)}`;
-    }
-    return DESCRIPCIONES[incidencia.type] ?? '';
-  };
-
-  const Lista = ({ items, permitirRetirar }) => (
-    <div className="lista">
-      {items.map((incidencia) => (
-        <div key={incidencia.id} className="fila" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 8 }}>
-          <div className="entre">
-            <span className="fila__titulo">{DESCRIPCIONES[incidencia.type]}</span>
-            <span className={`etiqueta etiqueta--${CLASES_ESTADO_INCIDENCIA[incidencia.status]}`}>
-              {ETIQUETAS_ESTADO_INCIDENCIA[incidencia.status]}
-            </span>
-          </div>
-          <div className="fila__detalle">{describir(incidencia)}</div>
-          <div className="mini">«{incidencia.reason}»</div>
-
-          {incidencia.resolvedAt ? (
-            <div className="mini">
-              {incidencia.status === 'APPROVED' ? 'Aprobada' : 'Resuelta'} por{' '}
-              {incidencia.resolvedBy?.fullName ?? 'un responsable'} el{' '}
-              {fechaHora(incidencia.resolvedAt, timezone)}
-              {incidencia.resolutionNote ? ` · «${incidencia.resolutionNote}»` : ''}
-            </div>
-          ) : (
-            <div className="mini">Solicitada el {fechaHora(incidencia.createdAt, timezone)}</div>
-          )}
-
-          {permitirRetirar ? (
-            <button
-              type="button"
-              className="boton boton--secundario boton--pequeno"
-              style={{ alignSelf: 'flex-start' }}
-              disabled={retirando === incidencia.id}
-              onClick={() => retirar(incidencia.id)}
-            >
-              {retirando === incidencia.id ? 'Retirando…' : 'Retirar solicitud'}
-            </button>
-          ) : null}
-        </div>
-      ))}
-    </div>
-  );
+  /** Un manager no puede resolver sus propias incidencias: eso lo hace un admin. */
+  const puedeResolver = (incidencia) =>
+    enEquipo &&
+    (incidencia.subjectUserId !== usuario.id ||
+      ['COMPANY_ADMIN', 'SUPER_ADMIN'].includes(usuario.role));
 
   return (
     <>
+      {esResponsable ? (
+        <div className="periodos" role="tablist">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={enEquipo}
+            className={`periodos__opcion ${enEquipo ? 'activo' : ''}`}
+            onClick={() => setVista('team')}
+          >
+            Mi equipo
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!enEquipo}
+            className={`periodos__opcion ${!enEquipo ? 'activo' : ''}`}
+            onClick={() => setVista('mine')}
+          >
+            Mías
+          </button>
+        </div>
+      ) : null}
+
       {error ? <Aviso tipo="error">{error}</Aviso> : null}
 
-      <button
-        type="button"
-        className="boton boton--primario boton--bloque"
-        onClick={() => setCreando(true)}
-      >
-        <IconoMas width="18" height="18" />
-        Nueva solicitud
-      </button>
+      {!enEquipo ? (
+        <button
+          type="button"
+          className="boton boton--primario boton--bloque"
+          onClick={() => setCreando(true)}
+        >
+          <IconoMas width="18" height="18" />
+          Nueva solicitud
+        </button>
+      ) : null}
 
-      <Tarjeta titulo="Pendientes de aprobación">
+      <Tarjeta titulo={enEquipo ? 'Pendientes de resolver' : 'Pendientes de aprobación'}>
         {pendientes.length === 0 ? (
-          <Vacio>No tienes solicitudes pendientes.</Vacio>
+          <Vacio>
+            {enEquipo
+              ? 'No hay incidencias pendientes en tu equipo.'
+              : 'No tienes solicitudes pendientes.'}
+          </Vacio>
         ) : (
-          <Lista items={pendientes} permitirRetirar />
+          <div className="lista">
+            {pendientes.map((incidencia) => (
+              <TarjetaIncidencia
+                key={incidencia.id}
+                incidencia={incidencia}
+                timezone={timezone}
+                mostrarPersona={enEquipo}
+                acciones={
+                  puedeResolver(incidencia) ? (
+                    <button
+                      type="button"
+                      className="boton boton--primario boton--pequeno"
+                      style={{ alignSelf: 'flex-start' }}
+                      onClick={() => setResolviendo(incidencia)}
+                    >
+                      Revisar y resolver
+                    </button>
+                  ) : enEquipo && incidencia.subjectUserId === usuario.id ? (
+                    <span className="mini">
+                      Es tuya: debe resolverla un administrador.
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="boton boton--secundario boton--pequeno"
+                      style={{ alignSelf: 'flex-start' }}
+                      disabled={retirando === incidencia.id}
+                      onClick={() => retirar(incidencia.id)}
+                    >
+                      {retirando === incidencia.id ? 'Retirando…' : 'Retirar solicitud'}
+                    </button>
+                  )
+                }
+              />
+            ))}
+          </div>
         )}
       </Tarjeta>
 
       {resueltas.length > 0 ? (
         <Tarjeta titulo="Resueltas">
-          <Lista items={resueltas} />
+          <div className="lista">
+            {resueltas.map((incidencia) => (
+              <TarjetaIncidencia
+                key={incidencia.id}
+                incidencia={incidencia}
+                timezone={timezone}
+                mostrarPersona={enEquipo}
+              />
+            ))}
+          </div>
         </Tarjeta>
       ) : null}
 
@@ -156,6 +184,18 @@ export const IncidentsPage = ({ onCambio }) => {
           onCerrar={() => setCreando(false)}
           onCreada={() => {
             setCreando(false);
+            cargar();
+          }}
+        />
+      ) : null}
+
+      {resolviendo ? (
+        <ResolverIncidencia
+          incidencia={resolviendo}
+          timezone={timezone}
+          onCerrar={() => setResolviendo(null)}
+          onResuelta={() => {
+            setResolviendo(null);
             cargar();
           }}
         />

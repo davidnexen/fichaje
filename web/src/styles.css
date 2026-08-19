@@ -630,3 +630,129 @@ button.fila { cursor: pointer; }
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Escritorio (≥ 900 px)
+
+   Los empleados fichan desde el ordenador, así que en pantalla grande la
+   aplicación deja de ser una columna estrecha centrada: la navegación pasa a
+   una barra lateral y el contenido se reparte en varias columnas.
+   ───────────────────────────────────────────────────────────────────────────── */
+
+@media (min-width: 900px) {
+  .app {
+    display: grid;
+    grid-template-columns: 236px 1fr;
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+      'lateral cabecera'
+      'lateral contenido';
+    max-width: none;
+    min-height: 100dvh;
+  }
+
+  .cabecera {
+    grid-area: cabecera;
+    padding: 20px 32px;
+  }
+
+  .contenido {
+    grid-area: contenido;
+    padding: 24px 32px 48px;
+    max-width: 1180px;
+    width: 100%;
+  }
+
+  /* La navegación inferior se convierte en barra lateral. */
+  .nav {
+    grid-area: lateral;
+    position: sticky;
+    top: 0;
+    align-self: start;
+    height: 100dvh;
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 4px;
+    max-width: none;
+    margin: 0;
+    padding: 20px 12px;
+    border-top: 0;
+    border-right: 1px solid var(--borde);
+  }
+
+  .nav::before {
+    content: 'Fichaje';
+    display: block;
+    padding: 0 12px 18px;
+    font-size: 1.15rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--texto);
+  }
+
+  .nav__item {
+    flex: 0 0 auto;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 12px;
+    height: 44px;
+    padding: 0 12px;
+    border-radius: var(--radio-s);
+    font-size: 0.92rem;
+  }
+  .nav__item.activo {
+    background: var(--azul-claro);
+  }
+  .nav__punto {
+    position: static;
+    transform: none;
+    margin-left: auto;
+  }
+
+  /* Dos columnas para las pantallas con varias tarjetas. */
+  .rejilla {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    align-items: start;
+  }
+  .rejilla > .ancho-completo {
+    grid-column: 1 / -1;
+  }
+
+  .fichar {
+    padding: 32px 24px;
+  }
+  .fichar__contador {
+    font-size: 3.6rem;
+  }
+  .boton-grande,
+  .acciones-secundarias {
+    max-width: 420px;
+  }
+
+  .cifra__valor {
+    font-size: 1.4rem;
+  }
+
+  .login {
+    max-width: 420px;
+  }
+
+  /* El panel deslizante pasa a ser una ventana centrada. */
+  .panel-fondo {
+    align-items: center;
+  }
+  .panel {
+    max-width: 520px;
+    border-radius: 18px;
+    max-height: 84dvh;
+  }
+}
+
+/* En pantallas muy anchas, tres columnas para el panel de equipo. */
+@media (min-width: 1300px) {
+  .rejilla--equipo {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

@@ -19,6 +19,7 @@ import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 import { router as authRouter } from './routes/auth.routes.js';
 import { router as meRouter } from './routes/me.routes.js';
 import { router as incidentsRouter } from './routes/incidents.routes.js';
+import { router as teamRouter } from './routes/team.routes.js';
 import { router as auditRouter } from './routes/audit.routes.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -78,6 +79,7 @@ export const createApp = () => {
   app.use('/api/auth', authRouter);
   app.use('/api/me', meRouter);
   app.use('/api/incidents', incidentsRouter);
+  app.use('/api/team', teamRouter);
   app.use('/api/audit', auditRouter);
 
   // Cualquier /api/* no reconocida responde JSON, nunca el index.html de la PWA.

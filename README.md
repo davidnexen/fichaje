@@ -10,7 +10,7 @@ varias empresas.
 |------|-----------|--------|
 | 1 | Backend, autenticación, modelo de datos, fichajes, incidencias y auditoría | ✅ completada |
 | 2 | PWA: login, fichaje del empleado e historial | ✅ completada |
-| 3 | Panel de manager | ⏳ pendiente |
+| 3 | Panel de manager y vista de escritorio | ✅ completada |
 | 4 | Panel de empresa / administración | ⏳ pendiente |
 | 5 | Alertas automáticas y horas extra | ⏳ pendiente |
 | 6 | Despliegue en Railway | ⏳ pendiente |
@@ -101,14 +101,18 @@ se crean con `db:bootstrap` y desde el panel de administración.
 
 ## La aplicación
 
-Cuatro pantallas, pensadas para usarse con una mano en el móvil:
+Una sola aplicación para todos, que se adapta a dónde se usa: los empleados
+fichan desde el ordenador y los responsables consultan el equipo desde el móvil.
+En pantallas de 900 px o más la navegación pasa a una barra lateral y el
+contenido se ensancha; en el móvil, a una barra inferior al alcance del pulgar.
 
-| Pantalla | Contenido |
-|----------|-----------|
-| **Fichar** | Estado actual, cronómetro en vivo y un botón grande con la acción que toca. Resumen del día y de la semana. |
-| **Historial** | Horas por día, semana o mes, con el desglose de fichajes de cada día y el balance frente a la jornada teórica. |
-| **Incidencias** | Solicitudes de corrección propias y su estado. |
-| **Perfil** | Datos personales, cambio de contraseña y cierre de sesión. |
+| Pantalla | Quién la ve | Contenido |
+|----------|-------------|-----------|
+| **Fichar** | Todos | Estado actual, cronómetro en vivo y un botón grande con la acción que toca. Resumen del día y de la semana. |
+| **Equipo** | Responsables | Quién está fichado ahora mismo, horas por persona del periodo, detalle individual y exportaciones. |
+| **Historial** | Todos | Horas por día, semana o mes, con el desglose de fichajes de cada día y el balance frente a la jornada teórica. |
+| **Incidencias** | Todos | Las propias; los responsables ven además la bandeja de su equipo, con aprobación y rechazo. |
+| **Perfil** | Todos | Datos personales, cambio de contraseña y cierre de sesión. |
 
 Detalles de comportamiento que merece la pena conocer:
 
@@ -169,6 +173,17 @@ Rangos: `?period=day|week|month&date=AAAA-MM-DD` o bien `?from=AAAA-MM-DD&to=AAA
 | `POST` | `/incidents/:id/reject` | Rechazar (responsables) |
 | `POST` | `/incidents/:id/cancel` | Retirar la propia solicitud |
 
+### Equipo (responsables)
+
+| Método | Ruta | Descripción |
+|--------|------|-------------|
+| `GET` | `/team/overview` | Estado en vivo de cada persona y sus horas del periodo |
+| `GET` | `/team/members` | Personas a cargo del solicitante |
+| `GET` | `/team/members/:id/summary` | Horas y desglose diario de una persona |
+| `GET` | `/team/members/:id/entries` | Fichajes de una persona, incluidos los anulados |
+| `GET` | `/team/export/summary.csv` | Horas por persona y día |
+| `GET` | `/team/export/entries.csv` | Registro de fichajes con su origen |
+
 ### Auditoría
 
 | Método | Ruta | Descripción |
@@ -216,6 +231,20 @@ Un manager no puede aprobar sus propias incidencias: las resuelve un administrad
 Es una herramienta de desarrollo que no forma parte del servidor desplegado, y a
 día de hoy no existe versión corregida dentro de la rama 6.x. Se revisará al
 actualizar Prisma.
+
+## Exportaciones
+
+Dos ficheros, cada uno con su propósito:
+
+- **Horas por persona y día** (`horas_AAAA-MM-DD_a_AAAA-MM-DD.csv`): una fila por
+  persona y jornada, con su total. Es el fichero para revisar o pasar a nómina.
+- **Registro de fichajes** (`fichajes_AAAA-MM-DD_a_AAAA-MM-DD.csv`): una fila por
+  fichaje, con su origen, su IP y si está anulado. Es el documento que hay que
+  poder enseñar en una inspección de trabajo.
+
+Ambos se generan con separador `;` y marca UTF-8, de modo que Excel en español
+los abre en columnas y con los acentos correctos sin tocar nada. Cada
+exportación queda registrada en la auditoría.
 
 ## Bajas de usuarios
 
