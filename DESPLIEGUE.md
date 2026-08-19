@@ -106,10 +106,21 @@ la derecha):
 | `NODE_ENV` | `production` |
 | `TRUST_PROXY` | `1` |
 
-**Sobre `DATABASE_URL`:** cópialo tal cual, con las llaves dobles incluidas. Es
-una referencia: Railway la sustituye sola por la dirección real de tu base de
-datos. Si al recuadro de la base de datos le pusiste otro nombre, cambia
-`Postgres` por ese nombre.
+**Sobre `DATABASE_URL`:** ojo, **no es una dirección: es una referencia**. Se
+escribe literalmente `${{Postgres.DATABASE_URL}}`, con las llaves dobles
+incluidas, y Railway la sustituye sola por la dirección real de tu base de datos.
+
+La forma más segura de ponerla es con el botón **`{}`** que aparece en el campo
+de valor: púlsalo, elige el servicio **Postgres** y luego su variable
+**DATABASE_URL**. Así no hay que escribir nada a mano.
+
+> **No copies aquí la dirección que aparece en `.env.example`.** Esa es la de un
+> entorno local y apunta a `127.0.0.1`, que dentro del contenedor de Railway
+> significa «esta misma máquina», donde no hay ninguna base de datos. El
+> servidor no arrancaría y el despliegue fallaría en el healthcheck.
+
+Si al recuadro de la base de datos le pusiste un nombre distinto de `Postgres`,
+usa ese nombre en la referencia.
 
 **Sobre `JWT_SECRET`:** es la clave con la que se firman las sesiones. Tiene que
 ser larga y aleatoria, y **no debe conocerla nadie más** — por eso no te la doy
@@ -248,6 +259,7 @@ registro. Los errores más habituales:
 |---|---|
 | `JWT_SECRET debe tener al menos 32 caracteres` | La clave del paso 4 es demasiado corta |
 | `DATABASE_URL es obligatoria` | Falta esa variable, o el nombre del recuadro de Postgres no es `Postgres` |
+| `Can't reach database server at 127.0.0.1` | En `DATABASE_URL` hay una dirección local en lugar de la referencia `${{Postgres.DATABASE_URL}}` |
 | `JWT_SECRET sigue siendo el valor de ejemplo` | Copiaste el texto de ejemplo en lugar de generar una clave |
 | `Can't reach database server` | La base de datos aún se estaba creando. Vuelve a desplegar (**Redeploy**) |
 | `Missing script: "start:production"` | El servicio apunta a `server/` en lugar de a la raíz. Revisa el **Root Directory** (paso 2b) |
